@@ -1,0 +1,17 @@
+{
+  "repository": "Garyu-tt/mikoshi",
+  "description": "CPU-first connectome and nervous-system research runtime: Engram state, bounded execution and recursive module contracts.",
+  "homepage": "https://github.com/Garyu-tt",
+  "topics": [
+    "computational-neuroscience",
+    "connectome",
+    "simulation",
+    "research",
+    "python",
+    "mikoshi"
+  ],
+  "social_preview": "docs/assets/brand/mikoshi-social.svg",
+  "upload_png_sha256": "196fd6855fda74b999ce040c4e201ec41676f3ce590183af1bbdca1e9cc14ff8",
+  "application_status": "prepared; final application recorded in the presentation PR",
+  "visibility": "public"
+}

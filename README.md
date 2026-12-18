@@ -1,47 +1,79 @@
-# Mikoshi Connectome Runtime · R15
+[**English**](README.md) · [Русский](README.ru.md) · [Українська](README.uk.md)
 
-**A recursive AdamantiumToolKit / Mechanicus IDE module, not a standalone IDE.**
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/mikoshi-banner-dark.svg">
+  <img alt="Mikoshi — connectome runtime" src="docs/assets/brand/mikoshi-banner-light.svg" width="100%">
+</picture>
 
-Experimental, CPU-first nervous-system runtime, Engram storage, 2D eye/brain/spinal views and dynamic capability actions. The application is split into separately installable and recursively nested units. Each unit declares its identity, version, capabilities, dependencies and supported isolation in `units/**/manifest.json`. No fixed depth or static module inventory.
+[![Stage: experimental](https://img.shields.io/badge/stage-experimental-66519A?style=flat-square)](docs/public/STATUS.md)
+[![License: GPL-3.0+](https://img.shields.io/badge/license-GPL--3.0%2B-485E76?style=flat-square)](LICENSE)
 
-## Repository layout
+**A CPU-first connectome runtime with explicit state, provenance and checkpoints.**
 
-- `units/`: plugin / module / component recursion; live capability ownership and runtime toggles.
-- `server/`: authenticated preview API, sparse retina, CPU neural runtime, nervous bus, Engram checkpoints, 2D index and graph.
-- `client/`: host-embeddable Mechanicus IDE client with user-arrangeable tabs, button placements and 2D maps.
-- `contracts/`: typed versioned interfaces. `graph/`, `heritage/`: research provenance and code map.
-- `tests/` and `tools/`: regression and size checks.
+[Documentation](docs/README.md) · [Status](docs/public/STATUS.md) · [Roadmap](docs/public/ROADMAP.md) · [Releases](https://github.com/Garyu-tt/mikoshi/releases)
 
-Any module can be promoted into an independently installed plugin without changing its public capability contract. Optional providers resolve by capability, not by a hardcoded module ID. Only real available actions are published. In-process capability gating is implemented; separate-process containment and crash isolation are **not yet implemented**.
+## Why I am building Mikoshi
 
-## R15: safer recursive assembly
+I want to study a nervous system through its topology, signals and saved state.
+Mikoshi brings executable circuits, 2D views and Engram checkpoints into a
+recursive AdamantiumToolKit / Mechanicus IDE module.
 
-Manifest types, versions and capability ownership are checked before activation.
-Protected management modules cannot be disabled indirectly through their parent.
-Invalid persistent toggles and invalid manifest reloads fail closed, while
-unclaimed API handlers cannot appear as usable buttons. Live action registration,
-not declarations alone, determines availability.
+I am **Mirbi (Garyu-tt)**, founder and author of the concept and architecture.
+I set requirements and verification criteria; LLMs and several independent AI
+agents help with code, research, debugging and tests. I invest substantial
+personal funds, compute and time. Trust rests on reproducible checks and review;
+[authorship remains explicit](docs/public/CREDITS.md).
 
-The source limit intentionally excludes Git internals and the complete GPL
-license. See [recursive safety details](docs/recursive-safety-r15.md).
+## What is implemented
 
-## Confirmed neural research
+| Area | Scope |
+| --- | --- |
+| Recursive units | Versioned manifests, dependencies, live capability gating, persistent toggles. |
+| Neural runtime | Bounded CPU LIF circuits, nervous bus, opt-in adapters for pinned retina sources. |
+| Engram | Checkpoint/restore contracts and source/state validation. |
+| Interface | Embeddable 2D retinal, brain and spinal views; authenticated local API. |
 
-Pinned original retina R188 / R228 / R238 / R239 was tested at **920×920 per eye** with synthetic photons. A 7-phase Engram checkpoint + 13-phase continued run matched 802,451 optic spikes and full serialized neural state. Native R238 sparse input cut raw transport from 5,078,400 to 1,015,782 bytes per phase and matched optic output over a five-phase epoch. These experiments ran in isolated staging; they are not claims of production neural deployment.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/mikoshi-architecture-dark.svg">
+  <img alt="Mikoshi runtime and checkpoint boundaries" src="docs/assets/brand/mikoshi-architecture-light.svg" width="100%">
+</picture>
 
-Physical eyes, R257 depth, real spinal actuators, Dante brain, VM121 installation and Windows client E2E are **not connected or verified**.
+## Evidence and limits
 
-## Local verification and preview
+**18 December 2026:** main [`53b362da`](docs/public/STATUS.md);
+105 local tests passed. The [R13 record](docs/retina_r13.md) reports
+920 × 920 per eye, synthetic input, 802,451 matching spikes and identical final
+state after continuing from Engram. That experiment requires external,
+checksum-pinned retina sources.
+
+Physical sensors/actuators, a complete brain, process isolation and production
+host integration remain unqualified. Capability gating is in-process.
+[Evidence and open research](docs/public/STATUS.md).
+
+## Local preview
 
 ```bash
+python3 -m venv .venv
+. .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m unittest discover -s tests -q
 python tools/verify_size.py
-MIKOSHI_API_TOKEN='your-locally-generated-token' python -m server.api
+python -m server.api
 ```
 
-The default preview binds localhost and its Bearer token is **not** Mechanicus IAM/SSO. Never expose this preview directly to public networks or commit real tokens, user Engrams or SQLite state. For recursive integration see [Adamantium contract](docs/adamantium-integration.md).
+Open `http://127.0.0.1:8768` with the temporary token printed by the server.
+Local Bearer authentication is separate from host IAM/SSO.
+[Setup and source requirements](docs/public/GETTING_STARTED.md).
 
-## Licensing and legacy history
+## Ecosystem and credits
 
-GNU GPLv3 or later, see [LICENSE](LICENSE) and [AUTHORS.md](AUTHORS.md). The old Mikoshi Children v0.1.0 repo state is preserved on branch [archive/legacy-children-2026-11-18](../../tree/archive/legacy-children-2026-11-18). This is a source-tree replacement, **not** a server deployment.
+[Noosphere](https://github.com/Garyu-tt/noosphere-lite-mcp) explores persistent
+agent memory. [HQ500M](https://github.com/Garyu-tt/mikoshi-hq500m) and
+[HQ8.6B](https://github.com/Garyu-tt/mikoshi-hq8.6b) are separate synthetic
+neural-address research, not measured biological connectomes.
+The [legacy Children tree](https://github.com/Garyu-tt/mikoshi/tree/archive/legacy-children-2026-11-18)
+remains archived.
+
+[Credits and acknowledgements](docs/public/CREDITS.md) ·
+[Third-party notices](docs/public/THIRD_PARTY_NOTICES.md) · [AUTHORS](AUTHORS.md).
+Original work: GPL-3.0-or-later; earlier grants remain valid.
