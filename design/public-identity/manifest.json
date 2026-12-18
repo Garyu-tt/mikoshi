@@ -1,0 +1,35 @@
+{
+  "project": "mikoshi",
+  "variant": "compact-system-font",
+  "generator_sha256": "1f672755d6fb989a128c3c668b8152322df25f043c658ce62631b61d50239b9d",
+  "assets": [
+    {
+      "path": "docs/assets/brand/mikoshi-banner-dark.svg",
+      "sha256": "1194ad6de71e319b98f33f91605c2cd0a891ea2f7583286e4ff814670c18c086"
+    },
+    {
+      "path": "docs/assets/brand/mikoshi-logo-dark.svg",
+      "sha256": "6129254e4cd99376e2f4f3ae840427d4d3110d49533b86ddab155755094ad435"
+    },
+    {
+      "path": "docs/assets/brand/mikoshi-architecture-dark.svg",
+      "sha256": "4647c38faf6179d855cb950471030a70b4eac42e08c9f3d1307b8007b2e00565"
+    },
+    {
+      "path": "docs/assets/brand/mikoshi-banner-light.svg",
+      "sha256": "32ad3cd7b2d77d18b238de23731cd6105c0d8dbc9c2fdb0ee4bb8cb9519632a0"
+    },
+    {
+      "path": "docs/assets/brand/mikoshi-logo-light.svg",
+      "sha256": "7f758b9652acd6ac57b6a50bf384b09e26eef89a26f4c6096b70dc7487d73e6b"
+    },
+    {
+      "path": "docs/assets/brand/mikoshi-architecture-light.svg",
+      "sha256": "ebfdc2f0206be41b7a65e9e24159e1e222cbc8b2623f8fbff34fc266eb72f481"
+    },
+    {
+      "path": "docs/assets/brand/mikoshi-social.svg",
+      "sha256": "d82faaeb3320f28d660b676d6242684273aa71c032a15b9b286490576f081a67"
+    }
+  ]
+}
