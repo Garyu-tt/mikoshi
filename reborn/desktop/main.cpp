@@ -1,49 +1,37 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include <exoui/shell.hpp>
+#include "shell.hpp"
 #include <exoui/win32_host.hpp>
-#include <array>
-#include <string>
-#include <exception>
+#include <shellapi.h>
+#include <filesystem>
 #include <stdexcept>
+#include <string>
+#include <vector>
 
 namespace {
-struct Section { const char* id; const char* label; exoui::Icon icon; const char* description; };
-constexpr std::array sections{
-    Section{"home","Home",exoui::Icon::Home,"Telemetry | No simulation connected"},
-    Section{"world","World",exoui::Icon::Play,"Minecraft bridge | Not implemented"},
-    Section{"factory","Factory",exoui::Icon::Monitor,"Voxel Factory / Mod Studio | Not implemented"},
-    Section{"life","Life",exoui::Icon::Network,"Organism / Neural Forge | Not implemented"},
-    Section{"system","System",exoui::Icon::Settings,"Engines / Storage | Not connected"}
-};
-static_assert(sections.size()==5);
 struct App {
-    exoui::Surface surface;
+    reborn::Shell shell;
     exoui::Win32Host host;
-    size_t active{};
     bool ready{};
+    std::filesystem::path capture;
+    bool captured{};
+    int failure{};
+    void resize(HWND hwnd) {
+        RECT r{}; GetClientRect(hwnd,&r);
+        std::string error;
+        if(!host.resize(r.right,r.bottom,float(GetDpiForWindow(hwnd)),&error))
+            throw std::runtime_error(error);
+    }
     void paint(HWND hwnd) {
         RECT r{}; GetClientRect(hwnd,&r);
         if(r.right<=0 || r.bottom<=0 || !ready) return;
-        const float dpi=static_cast<float>(GetDpiForWindow(hwnd));
-        auto l=exoui::computeShellLayout(float(r.right),float(r.bottom),dpi,266.f,false);
-        auto p=exoui::theme();
-        surface.begin(p);
-        surface.rect({0,0,l.width,l.height},p.base);
-        surface.rect(l.top,p.chrome);
-        surface.rect(l.rail,p.chrome);
-        surface.rect(l.status,p.chrome);
-        surface.text(l.top,"MIKOSHI REBORN",p.typography());
-        for(size_t i=0;i<sections.size();++i)
-            surface.nav(sections[i].id,l.navigation[i],sections[i].label,sections[i].icon,active==i,
-                [this,hwnd,i]{active=i;InvalidateRect(hwnd,nullptr,FALSE);});
-        surface.text({l.workspace.x+12,l.workspace.y+12,l.workspace.w>24?l.workspace.w-24:0,32},
-                     sections[active].label,p.typography(24.f,600));
-        surface.text({l.workspace.x+12,l.workspace.y+56,l.workspace.w>24?l.workspace.w-24:0,32},
-                     sections[active].description,p.typography());
-        surface.text(l.status,"R001 | Shell candidate | Engines offline",p.typography());
-        surface.end();
-        host.synchronizeInput(surface);
-        if(!host.render(surface.render())) throw std::runtime_error("ExoUI render failed");
+        shell.compose(float(r.right),float(r.bottom),float(GetDpiForWindow(hwnd)));
+        host.synchronizeInput(shell.surface);
+        std::string error;
+        if(!host.render(shell.surface.render(),&error)) throw std::runtime_error(error);
+        if(!capture.empty()&&!captured&&host.diagnostics().lastFramePresented){
+            if(!host.capture(capture,&error))throw std::runtime_error(error);
+            captured=true; PostMessageW(hwnd,WM_CLOSE,0,0);
+        }
     }
 };
 LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
@@ -53,28 +41,56 @@ LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
     }
     auto* a=reinterpret_cast<App*>(GetWindowLongPtrW(hwnd,GWLP_USERDATA));
     try {
-        if(msg==WM_DESTROY){if(a){a->ready=false;a->host.detach();}PostQuitMessage(0);return 0;}
+        if(msg==WM_DESTROY){if(a){a->ready=false;a->host.detach();}PostQuitMessage(a?a->failure:0);return 0;}
         if(a && a->ready){
-            if(msg==WM_SIZE){RECT r{};GetClientRect(hwnd,&r);if(!a->host.resize(r.right,r.bottom,float(GetDpiForWindow(hwnd)))) throw std::runtime_error("resize failed");InvalidateRect(hwnd,nullptr,FALSE);return 0;}
-            if(msg==WM_DPICHANGED){auto* r=reinterpret_cast<RECT*>(l);SetWindowPos(hwnd,nullptr,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE);return 0;}
+            if(msg==WM_SIZE){a->resize(hwnd);InvalidateRect(hwnd,nullptr,FALSE);return 0;}
+            if(msg==WM_DPICHANGED){
+                auto* r=reinterpret_cast<RECT*>(l);
+                SetWindowPos(hwnd,nullptr,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE);
+                a->resize(hwnd);InvalidateRect(hwnd,nullptr,FALSE);return 0;
+            }
             if(msg==WM_PAINT){PAINTSTRUCT ps{};BeginPaint(hwnd,&ps);EndPaint(hwnd,&ps);a->paint(hwnd);return 0;}
-            LRESULT result{};if(a->host.handleMessage(msg,w,l,a->surface,result)){InvalidateRect(hwnd,nullptr,FALSE);return result;}
+            LRESULT result{};
+            if(a->host.handleMessage(msg,w,l,a->shell.surface,result)){
+                InvalidateRect(hwnd,nullptr,FALSE);return result;
+            }
         }
-    } catch(...) {PostQuitMessage(1);return 0;}
+    } catch(const std::exception& e) {
+        OutputDebugStringA(e.what());
+        if(a)a->failure=1;
+        PostMessageW(hwnd,WM_CLOSE,0,0);
+        return 0;
+    } catch(...) {
+        if(a)a->failure=1;
+        PostMessageW(hwnd,WM_CLOSE,0,0);
+        return 0;
+    }
     return DefWindowProcW(hwnd,msg,w,l);
 }
 }
 int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int show){
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     App app;
-    WNDCLASSW wc{};wc.lpfnWndProc=proc;wc.hInstance=instance;wc.lpszClassName=L"MikoshiReborn";wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
+    int argc{};
+    auto argv=CommandLineToArgvW(GetCommandLineW(),&argc);
+    if(!argv) return 1;
+    if(argc==3&&std::wstring_view(argv[1])==L"--capture")app.capture=std::filesystem::absolute(argv[2]);
+    else if(argc!=1){LocalFree(argv);return 1;}
+    LocalFree(argv);
+    WNDCLASSW wc{};wc.lpfnWndProc=proc;wc.hInstance=instance;
+    wc.lpszClassName=L"MikoshiReborn";wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
     if(!RegisterClassW(&wc)) return 1;
-    HWND hwnd=CreateWindowExW(0,wc.lpszClassName,L"Mikoshi Reborn",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1363,936,nullptr,nullptr,instance,&app);
+    HWND hwnd=CreateWindowExW(0,wc.lpszClassName,L"Mikoshi Reborn",WS_OVERLAPPEDWINDOW,
+        CW_USEDEFAULT,CW_USEDEFAULT,1363,936,nullptr,nullptr,instance,&app);
     if(!hwnd) return 2;
-    if(!app.host.attach(hwnd)){DestroyWindow(hwnd);return 3;}
+    std::string error;
+    if(!app.host.attach(hwnd,{},&error)){OutputDebugStringA(error.c_str());DestroyWindow(hwnd);return 3;}
     app.ready=true;
+    try{app.resize(hwnd);}catch(...){DestroyWindow(hwnd);return 4;}
     ShowWindow(hwnd,show);InvalidateRect(hwnd,nullptr,FALSE);
     MSG msg{};int status;
     while((status=GetMessageW(&msg,nullptr,0,0))>0){TranslateMessage(&msg);DispatchMessageW(&msg);}
     if(IsWindow(hwnd)) DestroyWindow(hwnd);
-    return status<0?4:static_cast<int>(msg.wParam);
+    if(status<0 || (!app.capture.empty()&&!app.captured))return 5;
+    return static_cast<int>(msg.wParam);
 }
