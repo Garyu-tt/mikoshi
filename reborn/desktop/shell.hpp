@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <exoui/shell.hpp>
+#include "nervous.hpp"
 #include <array>
 #include <algorithm>
 #include <cstddef>
@@ -19,7 +20,7 @@ inline constexpr std::array sections{
     Section{"home","Home",exoui::Icon::Home,{"Overview","Simulation status","Compute status",nullptr},"No simulation connected"},
     Section{"world","World",exoui::Icon::Globe,{"Minecraft bridge","Physics","Simulation",nullptr},"World engine not connected"},
     Section{"factory","Factory",exoui::Icon::Box,{"Voxel Factory","Mod Studio","Assets",nullptr},"Generators not implemented"},
-    Section{"life","Life",exoui::Icon::Network,{"Organism","Neural Forge","Engram",nullptr},"No organism or neural runtime connected"},
+    Section{"life","Life",exoui::Icon::Network,{"Organism","Nervous system","Engram",nullptr},"No organism or neural runtime connected"},
     Section{"system","System",exoui::Icon::Settings,{"Engines","Plugins","Storage","Compute"},"No engines registered"}
 };
 static_assert(sections.size()==5);
@@ -29,6 +30,9 @@ struct Shell {
     std::size_t module{};
     bool contextOpen{};
     exoui::Surface surface;
+    NervousEditor nervous;
+    bool graphVisible{};
+    bool onNervous() const { return active==3&&module==1; }
 
     void compose(float width, float height, float dpi = 96.f) {
         auto layout=exoui::computeShellLayout(width,height,dpi,266.f,false);
@@ -51,7 +55,10 @@ struct Shell {
             surface.nav(sections[i].id,layout.navigation[i],sections[i].label,sections[i].icon,active==i,
                 [this,i]{if(active!=i){active=i;module=0;}});
         const auto& section=sections[active];
-        if(!layout.contextOverlay) {
+        graphVisible=!layout.contextOverlay && onNervous();
+        if(graphVisible) {
+            nervous.compose(surface,p,layout.workspace);
+        } else if(!layout.contextOverlay) {
             surface.pushClip(layout.workspace);
             const float x=layout.workspace.x+16, w=std::max(0.f,layout.workspace.w-32);
             surface.text({x,layout.workspace.y+18,w,34},section.label,p.typography(24,600));
