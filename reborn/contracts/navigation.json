@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "sections": [
+    {
+      "id": "home",
+      "label": "Home",
+      "read_only": true
+    },
+    {
+      "id": "world",
+      "label": "World",
+      "modules": [
+        "minecraft",
+        "physics",
+        "simulation"
+      ]
+    },
+    {
+      "id": "factory",
+      "label": "Factory",
+      "modules": [
+        "voxel",
+        "modstudio",
+        "assets"
+      ]
+    },
+    {
+      "id": "life",
+      "label": "Life",
+      "modules": [
+        "organism",
+        "neural",
+        "engram"
+      ]
+    },
+    {
+      "id": "system",
+      "label": "System",
+      "modules": [
+        "engines",
+        "plugins",
+        "storage",
+        "compute"
+      ]
+    }
+  ],
+  "max_top_level_sections": 5
+}
