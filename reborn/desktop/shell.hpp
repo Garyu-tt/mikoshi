@@ -3,6 +3,7 @@
 #include <exoui/shell.hpp>
 #include "nervous.hpp"
 #include "generator.hpp"
+#include "scheduler.hpp"
 #include <array>
 #include <algorithm>
 #include <cstddef>
@@ -34,9 +35,48 @@ struct Shell {
     NervousEditor nervous;
     archive::RuntimeSlot runtime;
     GeneratorPanel generator;
+    simulation::Scheduler scheduler;
     bool generatorVisible{};
     bool graphVisible{};
     bool onNervous() const { return active==3&&module==1; }
+
+    std::string clockMode()const {
+        if(scheduler.replaying())return scheduler.running()?"Replay running":"Replay paused";
+        if(scheduler.running())return "Clock running";
+        if(scheduler.stepping())return "Step pending";
+        return "Clock paused";
+    }
+    std::string bridgeStatus()const {
+        switch(scheduler.bridgeState()){
+        case world::Bridge::State::AwaitHello:return "Awaiting authorized client hello";
+        case world::Bridge::State::Ready:return "Authorized read-only session";
+        default:return "Disconnected | local adapter not installed";
+        }
+    }
+    void composeSimulation(const exoui::Theme& p,exoui::Rect rect){
+        surface.beginScroll("simulation.panel",rect,326.f);
+        const float x=rect.x+16,y=rect.y+12,w=std::max(0.f,rect.w-44.f);
+        const float half=std::max(0.f,(w-8)/2);
+        surface.text({x,y,w,30},"Simulation scheduler",p.typography(22,600));
+        surface.text({x,y+34,w,24},clockMode()+" | 50 ms target pulse",p.typography(14));
+        surface.text({x,y+62,w,24},"Live ticks: "+std::to_string(scheduler.liveTicks())+" / "+std::to_string(simulation::historyLimit),p.typography());
+        surface.text({x,y+90,w,24},"Replay ticks: "+std::to_string(scheduler.replayTicks()),p.typography());
+        auto button=[&](const char* id,float bx,float by,const char* label,bool enabled,auto fn){
+            exoui::ButtonOptions opt;opt.enabled=enabled;
+            surface.button(id,{bx,by,half,32},label,fn,opt);
+        };
+        button("simulation.run",x,y+126,"Run",scheduler.canRun(),[this]{scheduler.run();});
+        button("simulation.pause",x+half+8,y+126,"Pause",scheduler.wantsPulse(),[this]{scheduler.pause();});
+        button("simulation.step",x,y+166,"Step",scheduler.canRun(),[this]{scheduler.step();});
+        button("simulation.replay",x+half+8,y+166,scheduler.replaying()?"Exit replay":"Replay",
+            scheduler.replaying()||scheduler.canReplay(),[this]{if(scheduler.replaying())scheduler.endReplay();else scheduler.beginReplay();});
+        button("simulation.reset",x,y+206,"Reset trace",!scheduler.wantsPulse()&&!scheduler.replaying()&&scheduler.liveTicks()!=0,
+            [this]{scheduler.reset();});
+        surface.text({x,y+246,w,24},std::string(scheduler.status()),p.typography(12));
+        surface.text({x,y+270,w,24},"World: "+bridgeStatus(),p.typography(12));
+        surface.text({x,y+294,w,24},"Replay verifies recorded inputs; no neural or physics execution.",p.typography(11));
+        surface.endScroll();
+    }
 
     void compose(float width, float height, float dpi = 96.f) {
         auto layout=exoui::computeShellLayout(width,height,dpi,266.f,false);
@@ -69,13 +109,23 @@ struct Shell {
             nervous.compose(surface,p,layout.workspace);
         } else if(onGenerator&&!layout.contextOverlay) {
             generator.compose(surface,p,layout.workspace,nervous.regions,nervous.graph,runtime);
+        } else if(active==1&&module==2&&!layout.contextOverlay) {
+            composeSimulation(p,layout.workspace);
         } else if(!layout.contextOverlay) {
             surface.pushClip(layout.workspace);
             const float x=layout.workspace.x+16, w=std::max(0.f,layout.workspace.w-32);
             surface.text({x,layout.workspace.y+18,w,34},section.label,p.typography(24,600));
             surface.text({x,layout.workspace.y+60,w,28},section.modules[module],p.typography(16,600));
             surface.text({x,layout.workspace.y+98,w,28},section.description,p.typography());
-            if(active==0&&runtime.active)surface.text({x,layout.workspace.y+134,w,28},"Structural graph retained: "+std::to_string(runtime.active->graph.size.edges)+" edges (not running)",p.typography());
+            if(active==0){
+                surface.text({x,layout.workspace.y+134,w,28},clockMode()+" | live ticks: "+std::to_string(scheduler.liveTicks()),p.typography());
+                if(runtime.active)surface.text({x,layout.workspace.y+166,w,28},"Structural graph retained: "+std::to_string(runtime.active->graph.size.edges)+" edges (not running)",p.typography());
+            }
+            if(active==1&&module==0){
+                surface.text({x,layout.workspace.y+134,w,28},bridgeStatus(),p.typography());
+                surface.text({x,layout.workspace.y+166,w,28},"Protocol v1 | Minecraft 1.20.1 | Read-only observations",p.typography());
+                surface.text({x,layout.workspace.y+198,w,28},"No game launched or attached by Mikoshi.",p.typography());
+            }
             surface.popClip();
         }
         if(wide||contextOpen) {
@@ -93,7 +143,7 @@ struct Shell {
             surface.popClip();
         }
         surface.text({10,layout.status.y,std::max(0.f,layout.width-20),layout.status.h},
-            runtime.active?"R001 | Structural graph retained | No active simulation":"R001 | Offline engines | No active simulation",p.typography());
+            std::string("R001 | ")+clockMode()+(runtime.active?" | Structural graph retained":" | No neural or physics engine"),p.typography());
         surface.end();
     }
 };

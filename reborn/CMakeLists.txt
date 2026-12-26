@@ -56,3 +56,7 @@ add_test(NAME reborn.canvas COMMAND reborn_canvas_test)
 add_executable(reborn_archive_test tests/archive_test.cpp)
 target_compile_features(reborn_archive_test PRIVATE cxx_std_20)
 add_test(NAME reborn.archive COMMAND reborn_archive_test)
+
+add_executable(reborn_scheduler_test tests/scheduler_test.cpp)
+target_compile_features(reborn_scheduler_test PRIVATE cxx_std_20)
+add_test(NAME reborn.scheduler COMMAND reborn_scheduler_test)

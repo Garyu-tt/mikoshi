@@ -154,9 +154,30 @@ int main(){
         check(exported&&shell.runtime.active,"export completes across navigation");
         shell.module=3;shell.compose(1363,936);click("connectome.release");check(!shell.runtime.active,"explicit release");
         
+        // Common scheduler belongs to the shell, never the current tab/paint.
+        shell.active=1;shell.module=2;shell.compose(1363,936);
+        check(shell.scheduler.liveTicks()==0&&roots(shell.surface)==expected,"scheduler paused by default");
+        shell.compose(640,720);check(roots(shell.surface)==expected,"scheduler narrow navigation");
+        shell.compose(1363,936);
+        click("simulation.step");check(shell.scheduler.liveTicks()==1,"scheduler step UI");
+        click("simulation.run");check(shell.scheduler.running(),"scheduler run UI");
+        for(int i=0;i<10;++i)shell.compose(1363,936);
+        check(shell.scheduler.liveTicks()==1,"repaint cannot tick scheduler");
+        shell.active=4;shell.module=0;shell.compose(1363,936);
+        shell.scheduler.pump();check(shell.scheduler.liveTicks()==2,"clock persists across modules");
+        shell.active=1;shell.module=2;shell.compose(1363,936);
+        click("simulation.pause");check(!shell.scheduler.running(),"scheduler pause UI");
+        click("simulation.replay");check(shell.scheduler.replaying(),"scheduler replay UI");
+        click("simulation.step");click("simulation.step");
+        check(shell.scheduler.replayTicks()==2&&shell.scheduler.replayDigest()==shell.scheduler.liveDigest(),"replay UI exact trace");
+        click("simulation.replay");click("simulation.reset");
+        check(shell.scheduler.liveTicks()==0&&!shell.scheduler.replaying(),"scheduler reset UI");
+        shell.active=0;shell.module=0;shell.compose(1363,936);
+        for(const auto& n:shell.surface.accessibility())check(n.id.find("simulation.")!=0,"Home remains read-only");
+
         auto& limits=g;
         while(limits.regions.size()<512)check(limits.add().has_value(),"add region up to limit");
         check(!limits.add(),"region count bound");
-        std::cout<<"PASS: 20 size/DPI layouts, five routes, activation, module switching, responsive context, region blueprint, virtual devices, pointer and cross-scroll drag, explicit generator UI\n";
+        std::cout<<"PASS: 20 size/DPI layouts, five routes, activation, module switching, responsive context, region blueprint, virtual devices, pointer and cross-scroll drag, explicit generator and scheduler UI\n";
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }

@@ -76,6 +76,7 @@ struct App {
     bool ready{};
     std::filesystem::path capture;
     bool captured{};
+    bool clockTimer{};
     int failure{};
     void blueprintActions(HWND hwnd){
         auto& n=shell.nervous;
@@ -118,6 +119,12 @@ struct App {
         if(r.right<=0 || r.bottom<=0 || !ready) return;
         shell.compose(float(r.right),float(r.bottom),float(GetDpiForWindow(hwnd)));
         if(shell.generator.busy())SetTimer(hwnd,1,100,nullptr);else KillTimer(hwnd,1);
+        // Scheduler pulses are independent of paint count or navigation.
+        const bool wantsClock=shell.scheduler.wantsPulse();
+        if(wantsClock&&!clockTimer){
+            if(SetTimer(hwnd,2,reborn::simulation::pulseMilliseconds,nullptr))clockTimer=true;
+            else throw std::runtime_error("Cannot create scheduler timer");
+        }else if(!wantsClock&&clockTimer){KillTimer(hwnd,2);clockTimer=false;}
         host.synchronizeInput(shell.surface);
         std::string error;
         if(!host.render(shell.surface.render(),&error)) throw std::runtime_error(error);
@@ -137,6 +144,11 @@ LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
         if(msg==WM_DESTROY){if(a){a->ready=false;a->host.detach();}PostQuitMessage(a?a->failure:0);return 0;}
         if(a && a->ready){
             if(msg==WM_TIMER&&w==1){InvalidateRect(hwnd,nullptr,FALSE);return 0;}
+            if(msg==WM_TIMER&&w==2){
+                if(a->clockTimer)a->shell.scheduler.pump();
+                if(!a->shell.scheduler.wantsPulse()){KillTimer(hwnd,2);a->clockTimer=false;}
+                InvalidateRect(hwnd,nullptr,FALSE);return 0;
+            }
             if(msg==WM_SIZE){a->resize(hwnd);InvalidateRect(hwnd,nullptr,FALSE);return 0;}
             if(msg==WM_DPICHANGED){
                 auto* r=reinterpret_cast<RECT*>(l);
