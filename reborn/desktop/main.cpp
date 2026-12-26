@@ -3,12 +3,51 @@
 #include <exoui/win32_host.hpp>
 #include <shellapi.h>
 #include <windowsx.h>
+#include <commdlg.h>
+#include <fstream>
+#include <array>
 #include <filesystem>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace {
+std::optional<std::filesystem::path> chooseBlueprint(HWND owner,bool save){
+    std::array<wchar_t,32768> path{};
+    OPENFILENAMEW ofn{};ofn.lStructSize=sizeof(ofn);ofn.hwndOwner=owner;
+    ofn.lpstrFilter=L"Mikoshi blueprint (*.mkb)\0*.mkb\0All files (*.*)\0*.*\0";
+    ofn.lpstrFile=path.data();ofn.nMaxFile=static_cast<DWORD>(path.size());ofn.lpstrDefExt=L"mkb";
+    ofn.Flags=OFN_EXPLORER|OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|(save?OFN_OVERWRITEPROMPT:OFN_FILEMUSTEXIST);
+    if(!(save?GetSaveFileNameW(&ofn):GetOpenFileNameW(&ofn))){
+        if(CommDlgExtendedError())throw std::runtime_error("File dialog failed");
+        return std::nullopt;
+    }
+    return std::filesystem::path(path.data());
+}
+void writeBlueprint(const std::filesystem::path& path,std::string_view data){
+    // Same-directory staging, flush, and atomic replacement. A failed write
+    // leaves the previous blueprint alone; remove only our own temp file.
+    std::array<wchar_t,MAX_PATH> temp{};
+    if(!GetTempFileNameW(path.parent_path().c_str(),L"MKB",0,temp.data()))
+        throw std::runtime_error("Cannot stage blueprint beside destination");
+    HANDLE f=CreateFileW(temp.data(),GENERIC_WRITE,0,nullptr,TRUNCATE_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if(f==INVALID_HANDLE_VALUE){DeleteFileW(temp.data());throw std::runtime_error("Cannot open staged blueprint");}
+    DWORD count{};
+    const bool written=WriteFile(f,data.data(),static_cast<DWORD>(data.size()),&count,nullptr)&&count==data.size()&&FlushFileBuffers(f);
+    CloseHandle(f);
+    if(!written||!MoveFileExW(temp.data(),path.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)){
+        DeleteFileW(temp.data());throw std::runtime_error("Blueprint save failed; original retained");
+    }
+}
+std::string readBlueprint(const std::filesystem::path& path){
+    std::ifstream in(path,std::ios::binary);
+    if(!in)throw std::runtime_error("Cannot open blueprint");
+    std::string data(reborn::blueprint::maxBytes+1,'\0');
+    in.read(data.data(),static_cast<std::streamsize>(data.size()));
+    auto count=in.gcount();
+    if(in.bad()||count>static_cast<std::streamsize>(reborn::blueprint::maxBytes))throw std::runtime_error("Blueprint read failed or exceeds byte limit");
+    data.resize(static_cast<std::size_t>(count));return data;
+}
 struct App {
     reborn::Shell shell;
     exoui::Win32Host host;
@@ -16,6 +55,29 @@ struct App {
     std::filesystem::path capture;
     bool captured{};
     int failure{};
+    void blueprintActions(HWND hwnd){
+        auto& n=shell.nervous;
+        n.onSave=[this,hwnd]{
+            auto& g=shell.nervous;
+            try{
+                auto data=reborn::blueprint::encode(g.regions,g.graph);
+                if(auto path=chooseBlueprint(hwnd,true)){writeBlueprint(*path,data);g.fileStatus="Blueprint saved";}
+            }catch(const std::exception& e){g.fileStatus=e.what();}
+            InvalidateRect(hwnd,nullptr,FALSE);
+        };
+        n.onLoad=[this,hwnd]{
+            auto& g=shell.nervous;
+            try{
+                if(auto path=chooseBlueprint(hwnd,false)){
+                    auto data=readBlueprint(*path);
+                    g.replaceBlueprint(data);
+                    shell.surface.setScrollOffset("nervous.graph",0);
+                    g.fileStatus="Blueprint loaded";
+                }
+            }catch(const std::exception& e){g.fileStatus=e.what();}
+            InvalidateRect(hwnd,nullptr,FALSE);
+        };
+    }
     void resize(HWND hwnd) {
         RECT r{}; GetClientRect(hwnd,&r);
         std::string error;
@@ -51,6 +113,7 @@ LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
                 a->resize(hwnd);InvalidateRect(hwnd,nullptr,FALSE);return 0;
             }
             if(msg==WM_PAINT){PAINTSTRUCT ps{};BeginPaint(hwnd,&ps);EndPaint(hwnd,&ps);a->paint(hwnd);return 0;}
+            if(msg==WM_CAPTURECHANGED)a->shell.nervous.cancelDrag();
             if(a->shell.graphVisible){
                 auto& graph=a->shell.nervous;
                 const float scale=float(GetDpiForWindow(hwnd))/96.f;
@@ -64,7 +127,11 @@ LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
                     if(GetCapture()==hwnd)ReleaseCapture();
                     InvalidateRect(hwnd,nullptr,FALSE);return 0;
                 }
-                if(msg==WM_CAPTURECHANGED){graph.cancelDrag();InvalidateRect(hwnd,nullptr,FALSE);}
+                if(msg==WM_KEYDOWN&&w==VK_ESCAPE&&(graph.dragging||graph.regionDrag)){
+                    graph.cancelDrag();graph.regions.armed.reset();graph.graph.armed.reset();
+                    if(GetCapture()==hwnd)ReleaseCapture();
+                    InvalidateRect(hwnd,nullptr,FALSE);return 0;
+                }
             }
             LRESULT result{};
             if(a->host.handleMessage(msg,w,l,a->shell.surface,result)){
@@ -104,6 +171,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int show){
     if(!hwnd) return 2;
     std::string error;
     if(!app.host.attach(hwnd,{},&error)){OutputDebugStringA(error.c_str());DestroyWindow(hwnd);return 3;}
+    app.blueprintActions(hwnd);
     app.ready=true;
     try{app.resize(hwnd);}catch(...){DestroyWindow(hwnd);return 4;}
     ShowWindow(hwnd,show);InvalidateRect(hwnd,nullptr,FALSE);

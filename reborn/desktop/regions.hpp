@@ -5,6 +5,7 @@
 #include <charconv>
 #include <cstdint>
 #include <optional>
+#include <limits>
 #include <string>
 #include <vector>
 namespace reborn {
@@ -45,6 +46,7 @@ struct RegionGraph {
     }
     std::uint64_t total()const{std::uint64_t n{};for(auto& r:regions)n+=r.neurons;return n;}
     std::optional<std::uint32_t> add() {
+        if(nextId==std::numeric_limits<std::uint32_t>::max()){error="Region ID space exhausted";return std::nullopt;}
         if(regions.size()>=512){error="Region limit: 512";return std::nullopt;}
         auto id=nextId++;regions.push_back({id,"Brain region "+std::to_string(id-1),false});error.clear();return id;
     }

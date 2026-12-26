@@ -56,6 +56,7 @@ struct Shell {
                 [this,i]{if(active!=i){active=i;module=0;}});
         const auto& section=sections[active];
         graphVisible=!layout.contextOverlay && onNervous();
+        if(!graphVisible)nervous.cancelDrag();
         if(graphVisible) {
             nervous.compose(surface,p,layout.workspace);
         } else if(!layout.contextOverlay) {

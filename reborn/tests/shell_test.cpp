@@ -75,9 +75,49 @@ int main(){
         check(shell.nervous.beginDrag(from.x+1,from.y+1),"region drag start");
         check(shell.nervous.endDrag(to.x+1,to.y+1),"region drag end");
         check(g.edge(1,a)!=nullptr,"drag connects regions");
+        // Use ExoUI's actual pointer dispatch, not direct model callbacks.
+        auto click=[&](std::string id){
+            auto nodes=shell.surface.accessibility();
+            auto it=std::find_if(nodes.begin(),nodes.end(),[&](auto& n){return n.id==id;});
+            check(it!=nodes.end()&&it->enabled,"click target");
+            auto r=it->bounds;auto x=r.x+r.w/2,y=r.y+r.h/2;
+            shell.surface.pointer(exoui::PointerEvent::Down,x,y);
+            shell.surface.pointer(exoui::PointerEvent::Up,x,y);
+            shell.compose(1363,936);
+        };
+        shell.compose(1363,936);
+        click("region.add");
+        check(g.regions.size()==3,"pointer add region");
+        click("region.out.2");
+        check(g.armed==a,"pointer arm");
+        shell.surface.setScrollOffset("nervous.graph",220);
+        shell.compose(1363,936);
+        click("region.in.4");
+        check(g.edge(a,4)!=nullptr,"click connects across scroll");
+        shell.surface.setScrollOffset("nervous.graph",0);shell.compose(1363,936);
+        auto socket=shell.nervous.sockets[0];
+        check(shell.nervous.beginDrag(socket.x+1,socket.y+1),"spinal drag start");
+        auto port=std::find_if(shell.nervous.targets.begin(),shell.nervous.targets.end(),[](auto& t){return t.port=="key.A";});
+        check(port!=shell.nervous.targets.end(),"key found");
+        auto target=port->rect;
+        shell.surface.setScrollOffset("nervous.graph",target.y-shell.nervous.viewport.y-40);
+        shell.compose(1363,936);
+        check(shell.nervous.endDrag(target.x+1,target.y-shell.nervous.offset+1),"scroll drag ends");
+        check(io.connected(reborn::Bus::Motor,"key.A"),"scroll drag maps actual key");
+        // Loading a smaller graph while scrolled must clamp hit-testing offset
+        // to the same value as the rendered content.
+        reborn::RegionGraph empty;reborn::NervousGraph emptyIO;
+        shell.surface.setScrollOffset("nervous.graph",100000);
+        shell.nervous.replaceBlueprint(reborn::blueprint::encode(empty,emptyIO));
+        shell.compose(1363,936);
+        check(shell.nervous.offset==shell.surface.scrollOffset("nervous.graph"),"offset clamped after load");
+        check(g.regions.size()==1&&io.links.empty(),"loaded graph reset");
+        shell.compose(640,720);
+        check(shell.nervous.targets.size()==85,"narrow key wrapping keeps all endpoints");
+        shell.compose(1363,936);
         auto& limits=g;
         while(limits.regions.size()<512)check(limits.add().has_value(),"add region up to limit");
         check(!limits.add(),"region count bound");
-        std::cout<<"PASS: 20 size/DPI layouts, five routes, activation, module switching, responsive context, region blueprint and virtual devices\n";
+        std::cout<<"PASS: 20 size/DPI layouts, five routes, activation, module switching, responsive context, region blueprint, virtual devices, pointer and cross-scroll drag\n";
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }
