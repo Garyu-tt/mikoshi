@@ -32,6 +32,7 @@ struct Shell {
     bool contextOpen{};
     exoui::Surface surface;
     NervousEditor nervous;
+    archive::RuntimeSlot runtime;
     GeneratorPanel generator;
     bool generatorVisible{};
     bool graphVisible{};
@@ -61,19 +62,20 @@ struct Shell {
         graphVisible=!layout.contextOverlay && onNervous();
         generator.poll();
         const bool onGenerator=active==3&&module==3;
-        if(!onGenerator&&generatorVisible)generator.reset();
+        if(!onGenerator&&generatorVisible)generator.leave();
         generatorVisible=onGenerator;
         if(!graphVisible)nervous.cancelDrag();
         if(graphVisible) {
             nervous.compose(surface,p,layout.workspace);
         } else if(onGenerator&&!layout.contextOverlay) {
-            generator.compose(surface,p,layout.workspace,nervous.regions,nervous.graph);
+            generator.compose(surface,p,layout.workspace,nervous.regions,nervous.graph,runtime);
         } else if(!layout.contextOverlay) {
             surface.pushClip(layout.workspace);
             const float x=layout.workspace.x+16, w=std::max(0.f,layout.workspace.w-32);
             surface.text({x,layout.workspace.y+18,w,34},section.label,p.typography(24,600));
             surface.text({x,layout.workspace.y+60,w,28},section.modules[module],p.typography(16,600));
             surface.text({x,layout.workspace.y+98,w,28},section.description,p.typography());
+            if(active==0&&runtime.active)surface.text({x,layout.workspace.y+134,w,28},"Structural graph retained: "+std::to_string(runtime.active->graph.size.edges)+" edges (not running)",p.typography());
             surface.popClip();
         }
         if(wide||contextOpen) {
@@ -91,7 +93,7 @@ struct Shell {
             surface.popClip();
         }
         surface.text({10,layout.status.y,std::max(0.f,layout.width-20),layout.status.h},
-            "R001 | Offline engines | No active simulation",p.typography());
+            runtime.active?"R001 | Structural graph retained | No active simulation":"R001 | Offline engines | No active simulation",p.typography());
         surface.end();
     }
 };

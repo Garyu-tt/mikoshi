@@ -12,11 +12,11 @@
 #include <vector>
 
 namespace {
-std::optional<std::filesystem::path> chooseBlueprint(HWND owner,bool save){
+std::optional<std::filesystem::path> chooseBlueprint(HWND owner,bool save,bool connectome=false){
     std::array<wchar_t,32768> path{};
     OPENFILENAMEW ofn{};ofn.lStructSize=sizeof(ofn);ofn.hwndOwner=owner;
-    ofn.lpstrFilter=L"Mikoshi blueprint (*.mkb)\0*.mkb\0All files (*.*)\0*.*\0";
-    ofn.lpstrFile=path.data();ofn.nMaxFile=static_cast<DWORD>(path.size());ofn.lpstrDefExt=L"mkb";
+    ofn.lpstrFilter=connectome?L"Mikoshi connectome (*.mkc)\0*.mkc\0All files (*.*)\0*.*\0":L"Mikoshi blueprint (*.mkb)\0*.mkb\0All files (*.*)\0*.*\0";
+    ofn.lpstrFile=path.data();ofn.nMaxFile=static_cast<DWORD>(path.size());ofn.lpstrDefExt=connectome?L"mkc":L"mkb";
     ofn.Flags=OFN_EXPLORER|OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|(save?OFN_OVERWRITEPROMPT:OFN_FILEMUSTEXIST);
     if(!(save?GetSaveFileNameW(&ofn):GetOpenFileNameW(&ofn))){
         if(CommDlgExtendedError())throw std::runtime_error("File dialog failed");
@@ -39,6 +39,28 @@ void writeBlueprint(const std::filesystem::path& path,std::string_view data){
         DeleteFileW(temp.data());throw std::runtime_error("Blueprint save failed; original retained");
     }
 }
+void writeConnectome(const std::filesystem::path& path,const reborn::archive::Artifact& data,const std::atomic_bool& cancel){
+    // The worker writes a bounded streaming archive into a same-directory
+    // temp file. Only the explicitly selected destination is replaced.
+    reborn::archive::checkCancel(&cancel);
+    std::array<wchar_t,MAX_PATH> temp{};
+    if(!GetTempFileNameW(path.parent_path().c_str(),L"MKC",0,temp.data()))
+        throw std::runtime_error("Cannot stage connectome beside destination");
+    try{
+        std::ofstream out(std::filesystem::path(temp.data()),std::ios::binary|std::ios::trunc);
+        if(!out)throw std::runtime_error("Cannot open staged connectome");
+        reborn::archive::encode(out,data,&cancel);
+        out.flush();if(!out)throw std::runtime_error("Connectome flush failed");
+        out.close();if(!out)throw std::runtime_error("Connectome close failed");
+        HANDLE f=CreateFileW(temp.data(),GENERIC_WRITE,0,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+        if(f==INVALID_HANDLE_VALUE)throw std::runtime_error("Cannot sync staged connectome");
+        const bool synced=FlushFileBuffers(f);CloseHandle(f);
+        if(!synced)throw std::runtime_error("Connectome disk sync failed");
+        reborn::archive::checkCancel(&cancel);
+        if(!MoveFileExW(temp.data(),path.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))
+            throw std::runtime_error("Connectome export failed; original retained");
+    }catch(...){DeleteFileW(temp.data());throw;}
+}
 std::string readBlueprint(const std::filesystem::path& path){
     std::ifstream in(path,std::ios::binary);
     if(!in)throw std::runtime_error("Cannot open blueprint");
@@ -57,6 +79,13 @@ struct App {
     int failure{};
     void blueprintActions(HWND hwnd){
         auto& n=shell.nervous;
+        shell.generator.onExport=[this,hwnd](reborn::archive::Snapshot snapshot){
+            try{
+                if(auto path=chooseBlueprint(hwnd,true,true))
+                    shell.generator.exportFile(std::move(snapshot),[path=*path](const auto& data,const auto& cancel){writeConnectome(path,data,cancel);});
+            }catch(const std::exception& e){shell.generator.status=e.what();}
+            InvalidateRect(hwnd,nullptr,FALSE);
+        };
         n.onSave=[this,hwnd]{
             auto& g=shell.nervous;
             try{

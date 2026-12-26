@@ -52,3 +52,7 @@ add_executable(reborn_canvas_test tests/canvas_test.cpp)
 target_compile_features(reborn_canvas_test PRIVATE cxx_std_20)
 target_link_libraries(reborn_canvas_test PRIVATE ExoUI::Widgets Threads::Threads)
 add_test(NAME reborn.canvas COMMAND reborn_canvas_test)
+
+add_executable(reborn_archive_test tests/archive_test.cpp)
+target_compile_features(reborn_archive_test PRIVATE cxx_std_20)
+add_test(NAME reborn.archive COMMAND reborn_archive_test)
