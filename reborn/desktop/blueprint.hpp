@@ -10,7 +10,7 @@
 
 namespace reborn::blueprint {
 inline constexpr std::size_t maxBytes=1024*1024;
-inline constexpr unsigned version=1;
+inline constexpr unsigned version=2;
 
 // Valid UTF-8, excluding C0/C1 controls and malformed encodings. UI limit is
 // 64 code points. Names are encoded in hex so no whitespace is ambiguous.
@@ -46,11 +46,13 @@ inline void require(bool ok,const char* why){if(!ok)throw std::runtime_error(why
 inline void validate(const RegionGraph& g,const NervousGraph& io){
     require(!g.regions.empty()&&g.regions.size()<=512,"Invalid region count");
     require(g.projections.size()<=4096,"Too many projections");
+    require(g.view.valid(),"Invalid canvas view");
     std::set<std::uint32_t> ids;
     unsigned spinal=0;
     for(auto& r:g.regions){
         require(r.id>0&&r.id<g.nextId&&ids.insert(r.id).second,"Invalid or duplicate region ID");
         if(r.spinal){++spinal;require(r.id==1,"Spinal ID must be 1");}
+        require(CanvasView::validPosition(r.position),"Invalid canvas position");
         require(validName(r.name),"Region name is empty, invalid UTF-8 or too long");
         require(r.neurons<=RegionGraph::maxRegionNeurons&&r.internal<=RegionGraph::maxInternal(r.neurons),"Invalid internal capacity");
         require(static_cast<unsigned>(r.topology)<static_cast<unsigned>(Topology::Count),"Unknown topology");
@@ -76,11 +78,12 @@ inline std::string encode(const RegionGraph& g,const NervousGraph& io){
     validate(g,io);
     std::ostringstream out;
     out<<"MIKOSHI_BLUEPRINT "<<version<<"\nNEXT "<<g.nextId<<"\nREGIONS "<<g.regions.size()<<'\n';
-    for(auto& r:g.regions)out<<"R "<<r.id<<' '<<r.spinal<<' '<<r.neurons<<' '<<r.internal<<' '<<static_cast<unsigned>(r.topology)<<' '<<hex(r.name)<<'\n';
+    for(auto& r:g.regions)out<<"R "<<r.id<<' '<<r.spinal<<' '<<r.neurons<<' '<<r.internal<<' '<<static_cast<unsigned>(r.topology)<<' '<<hex(r.name)<<' '<<r.position.x<<' '<<r.position.y<<'\n';
     out<<"PROJECTIONS "<<g.projections.size()<<'\n';
     for(auto& p:g.projections)out<<"P "<<p.from<<' '<<p.to<<' '<<p.synapses<<' '<<static_cast<unsigned>(p.kind)<<'\n';
     out<<"LINKS "<<io.links.size()<<'\n';
     for(auto& l:io.links)out<<"L "<<static_cast<unsigned>(l.bus)<<' '<<hex(l.port)<<'\n';
+    out<<"VIEW "<<g.view.x<<' '<<g.view.y<<' '<<g.view.zoom<<'\n';
     out<<"END\n";
     auto s=out.str();require(s.size()<=maxBytes,"Blueprint byte limit exceeded");return s;
 }
@@ -91,14 +94,21 @@ inline void decode(std::string_view data,RegionGraph& target,NervousGraph& targe
     auto expect=[&](std::string_view what){require(token()==what,"Unexpected blueprint record");};
     auto num=[&](std::uint64_t max){auto n=RegionGraph::number(token());require(n&&*n<=max,"Invalid numeric field");return *n;};
     constexpr auto maxId=std::numeric_limits<std::uint32_t>::max();
-    expect("MIKOSHI_BLUEPRINT");require(num(maxId)==version,"Unsupported blueprint version");
+    auto coordinate=[&](int limit){
+        auto t=token();int v{};auto [end,ec]=std::from_chars(t.data(),t.data()+t.size(),v);
+        require(ec==std::errc{}&&end==t.data()+t.size()&&v>=-limit&&v<=limit,"Invalid canvas coordinate");return v;
+    };
+    expect("MIKOSHI_BLUEPRINT");auto format=num(maxId);require(format==1||format==version,"Unsupported blueprint version");
     RegionGraph staged;NervousGraph stagedIO;
     expect("NEXT");staged.nextId=static_cast<std::uint32_t>(num(maxId));
     expect("REGIONS");auto n=num(512);staged.regions.clear();staged.regions.reserve(static_cast<std::size_t>(n));
     for(std::uint64_t i=0;i<n;++i){
         expect("R");Region r;r.id=static_cast<std::uint32_t>(num(maxId));r.spinal=num(1)!=0;
         r.neurons=num(RegionGraph::maxRegionNeurons);r.internal=num(RegionGraph::maxInternal(r.neurons));r.topology=static_cast<Topology>(num(static_cast<unsigned>(Topology::Count)-1));
-        r.name=unhex(token());r.neuronText=std::to_string(r.neurons);r.internalText=std::to_string(r.internal);staged.regions.push_back(std::move(r));
+        r.name=unhex(token());
+        if(format==2)r.position={coordinate(CanvasView::positionLimit),coordinate(CanvasView::positionLimit)};
+        else r.position=CanvasView::grid(static_cast<std::size_t>(i));
+        r.neuronText=std::to_string(r.neurons);r.internalText=std::to_string(r.internal);staged.regions.push_back(std::move(r));
     }
     expect("PROJECTIONS");n=num(4096);staged.projections.reserve(static_cast<std::size_t>(n));
     for(std::uint64_t i=0;i<n;++i){
@@ -107,6 +117,7 @@ inline void decode(std::string_view data,RegionGraph& target,NervousGraph& targe
     }
     expect("LINKS");n=num(170);stagedIO.links.reserve(static_cast<std::size_t>(n));
     for(std::uint64_t i=0;i<n;++i){expect("L");auto bus=static_cast<Bus>(num(1));stagedIO.links.push_back({bus,unhex(token())});}
+    if(format==2){expect("VIEW");staged.view={coordinate(CanvasView::centerLimit),coordinate(CanvasView::centerLimit),static_cast<int>(num(CanvasView::maxZoom))};}
     expect("END");std::string trailing;require(!(in>>trailing),"Trailing content after END");
     validate(staged,stagedIO);
     target=std::move(staged);targetIO=std::move(stagedIO);

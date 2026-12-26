@@ -129,7 +129,13 @@ LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
                     if(GetCapture()==hwnd)ReleaseCapture();
                     InvalidateRect(hwnd,nullptr,FALSE);return 0;
                 }
-                if(msg==WM_KEYDOWN&&w==VK_ESCAPE&&(graph.dragging||graph.regionDrag)){
+                if(msg==WM_MOUSEWHEEL&&graph.canvasMode){
+                    POINT q{GET_X_LPARAM(l),GET_Y_LPARAM(l)};
+                    if(ScreenToClient(hwnd,&q)&&graph.wheel(q.x/scale,q.y/scale,GET_WHEEL_DELTA_WPARAM(w))){
+                        InvalidateRect(hwnd,nullptr,FALSE);return 0;
+                    }
+                }
+                if(msg==WM_KEYDOWN&&w==VK_ESCAPE&&(graph.activeDrag()||(graph.canvasMode&&graph.regions.armed))){
                     graph.cancelDrag();graph.regions.armed.reset();graph.graph.armed.reset();
                     if(GetCapture()==hwnd)ReleaseCapture();
                     InvalidateRect(hwnd,nullptr,FALSE);return 0;

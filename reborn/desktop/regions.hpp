@@ -13,6 +13,23 @@ enum class Topology : unsigned { RandomSparse, SmallWorld, Layered, Lattice, Rin
 inline constexpr std::array topologyNames{"Random sparse","Small world","Layered","Lattice","Ring"};
 enum class ProjectionKind : unsigned { RandomSparse, Topographic, OneToOne, Count };
 inline constexpr std::array projectionNames{"Random sparse","Topographic","One-to-one"};
+struct CanvasPosition {
+    int x{},y{};
+    bool operator==(const CanvasPosition&)const=default;
+};
+struct CanvasView {
+    static constexpr int positionLimit=32768, centerLimit=65536, minZoom=1, maxZoom=200;
+    static constexpr int cardWidth=220, cardHeight=112, pitchX=264, pitchY=156;
+    int x{110},y{56},zoom{100};
+    bool operator==(const CanvasView&)const=default;
+    static constexpr CanvasPosition grid(std::size_t i){
+        return {int(i%16)*pitchX,int(i/16)*pitchY};
+    }
+    static constexpr bool validPosition(CanvasPosition p){
+        return p.x>=-positionLimit&&p.x<=positionLimit&&p.y>=-positionLimit&&p.y<=positionLimit;
+    }
+    bool valid()const{return x>=-centerLimit&&x<=centerLimit&&y>=-centerLimit&&y<=centerLimit&&zoom>=minZoom&&zoom<=maxZoom;}
+};
 struct Region {
     std::uint32_t id{};
     std::string name;
@@ -20,6 +37,7 @@ struct Region {
     std::uint64_t neurons{}, internal{};
     Topology topology{};
     std::string neuronText{"0"}, internalText{"0"};
+    CanvasPosition position{};
 };
 struct Projection {
     std::uint32_t from{},to{};
@@ -31,6 +49,7 @@ struct RegionGraph {
     static constexpr std::uint64_t suggestedBudget=500000;
     // Blueprint validation only, not an allocation or simulator limit.
     static constexpr std::uint64_t maxRegionNeurons=10000000;
+    CanvasView view;
     std::uint32_t nextId{2};
     std::vector<Region> regions{{1,"Spinal cord",true}};
     std::vector<Projection> projections;
@@ -48,7 +67,21 @@ struct RegionGraph {
     std::optional<std::uint32_t> add() {
         if(nextId==std::numeric_limits<std::uint32_t>::max()){error="Region ID space exhausted";return std::nullopt;}
         if(regions.size()>=512){error="Region limit: 512";return std::nullopt;}
-        auto id=nextId++;regions.push_back({id,"Brain region "+std::to_string(id-1),false});error.clear();return id;
+        // At most 512 existing rectangles, each intersects at most four
+        // grid slots (16 columns, 160 rows), so a free slot always exists.
+        CanvasPosition pos{};
+        bool placed=false;
+        for(std::size_t i=0;i<2560&&!placed;++i){
+            auto candidate=CanvasView::grid(i);
+            placed=std::none_of(regions.begin(),regions.end(),[&](const auto& r){
+                return candidate.x<r.position.x+CanvasView::cardWidth && r.position.x<candidate.x+CanvasView::cardWidth &&
+                       candidate.y<r.position.y+CanvasView::cardHeight && r.position.y<candidate.y+CanvasView::cardHeight;
+            });
+            if(placed)pos=candidate;
+        }
+        if(!placed){error="Canvas grid is full";return std::nullopt;}
+        auto id=nextId++;regions.push_back({id,"Brain region "+std::to_string(id-1),false});
+        regions.back().position=pos;error.clear();return id;
     }
     bool erase(std::uint32_t id){
         auto r=find(id);if(!r||r->spinal)return false;

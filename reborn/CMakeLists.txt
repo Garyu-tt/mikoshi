@@ -47,3 +47,8 @@ add_test(NAME reborn.blueprint COMMAND reborn_blueprint_test)
 add_executable(reborn_connectome_test tests/connectome_test.cpp)
 target_compile_features(reborn_connectome_test PRIVATE cxx_std_20)
 add_test(NAME reborn.connectome COMMAND reborn_connectome_test)
+
+add_executable(reborn_canvas_test tests/canvas_test.cpp)
+target_compile_features(reborn_canvas_test PRIVATE cxx_std_20)
+target_link_libraries(reborn_canvas_test PRIVATE ExoUI::Widgets Threads::Threads)
+add_test(NAME reborn.canvas COMMAND reborn_canvas_test)

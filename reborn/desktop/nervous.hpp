@@ -4,6 +4,7 @@
 #include "regions.hpp"
 #include "device_ports.hpp"
 #include "blueprint.hpp"
+#include "canvas.hpp"
 #include <functional>
 #include <algorithm>
 #include <array>
@@ -20,7 +21,9 @@ struct NervousEditor {
     NervousGraph graph;
     RegionGraph regions;
     struct RegionTarget {std::uint32_t id;exoui::Rect in,out,card;};
-    using EdgeId=std::pair<std::uint32_t,std::uint32_t>;
+    using EdgeId=CanvasEdge;
+    RegionCanvas canvas;
+    bool canvasMode{};
     std::optional<EdgeId> traced;
     std::function<void()> onSave,onLoad;
     std::string fileStatus;
@@ -30,7 +33,7 @@ struct NervousEditor {
     }
     void replaceBlueprint(std::string_view data){
         blueprint::decode(data,regions,graph);
-        cancelDrag();traced.reset();
+        dragging.reset();regionDrag.reset();canvas.loaded();traced.reset();
     }
     // Route through the outer left gutter and bottom gaps, never over controls.
     static std::vector<exoui::Point> route(const RegionTarget& a,const RegionTarget& b,float lane){
@@ -50,6 +53,7 @@ struct NervousEditor {
     exoui::Point dragPoint{};
     bool contains(const exoui::Rect& r,float x,float y)const{return r.contains({x,y});}
     bool beginDrag(float x,float y) {
+        if(canvasMode)return canvas.begin(regions,traced,x,y);
         if(!viewport.contains({x,y})||x>=viewport.right()-8)return false;
         for(auto& t:regionTargets)if(contains(t.out,x,y+offset)){regionDrag=t.id;regions.armed=t.id;dragPoint={x,y};return true;}
         for(std::size_t i=0;i<sockets.size();++i)if(contains(sockets[i],x,y+offset)){
@@ -57,8 +61,9 @@ struct NervousEditor {
         }
         return false;
     }
-    bool moveDrag(float x,float y){if(!dragging&&!regionDrag)return false;dragPoint={x,y};return true;}
+    bool moveDrag(float x,float y){if(canvasMode)return canvas.move(regions,x,y);if(!dragging&&!regionDrag)return false;dragPoint={x,y};return true;}
     bool endDrag(float x,float y){
+        if(canvasMode)return canvas.end(regions,x,y,[this](auto a,auto b){return connect(a,b);});
         if(regionDrag){if(viewport.contains({x,y}))for(auto& t:regionTargets)if(contains(t.in,x,y+offset)){connect(*regionDrag,t.id);regions.armed.reset();break;}regionDrag.reset();return true;}
         if(!dragging)return false;
         if(viewport.contains({x,y}))for(const auto& t:targets)if(contains(t.rect,x,y+offset)){
@@ -66,7 +71,10 @@ struct NervousEditor {
         }
         dragging.reset();return true;
     }
-    void cancelDrag(){dragging.reset();regionDrag.reset();}
+    bool activeDrag()const{return dragging||regionDrag||canvas.drag!=RegionCanvas::Drag::None;}
+    bool wheel(float x,float y,int delta){return canvasMode&&canvas.wheel(regions,x,y,delta);}
+    void cancelDrag(){dragging.reset();regionDrag.reset();canvas.cancel(regions);}
+    void toggleCanvas(){cancelDrag();regions.armed.reset();graph.armed.reset();canvasMode=!canvasMode;}
     void compose(exoui::Surface& s,const exoui::Theme& p,exoui::Rect rect) {
         targets.clear();regionTargets.clear();
         const float left=rect.x+16,w=std::max(0.f,rect.w-44);
@@ -75,17 +83,19 @@ struct NervousEditor {
         const float header=std::min(112.f,rect.h);
         s.pushClip(rect);
         s.text({left,rect.y+8,w,28},"Nervous system",p.typography(22,600));
-        const float bw=std::max(0.f,(w-12)/3);
-        s.button("region.add",{left,rect.y+39,bw,28},"+ Region",[this]{regions.add();});
+        const float bw=std::max(0.f,(w-18)/4);
+        s.button("region.add",{left,rect.y+39,bw,28},"+ Region",[this]{if(auto id=regions.add();id&&canvasMode)canvas.select(regions,traced,*id,true);});
         exoui::ButtonOptions saveOpt;saveOpt.enabled=bool(onSave);
         exoui::ButtonOptions loadOpt;loadOpt.enabled=bool(onLoad);
         s.button("blueprint.save",{left+bw+6,rect.y+39,bw,28},"Save blueprint",[this]{if(onSave)onSave();},saveOpt);
         s.button("blueprint.load",{left+2*(bw+6),rect.y+39,bw,28},"Load blueprint",[this]{if(onLoad)onLoad();},loadOpt);
+        s.button("canvas.toggle",{left+3*(bw+6),rect.y+39,bw,28},canvasMode?"Card list":"Canvas",[this]{toggleCanvas();});
         s.text({left,rect.y+71,w,18},"Blueprint | "+std::to_string(regions.total())+" neurons (target ~500k)",p.typography(12));
         s.text({left,rect.y+90,w,18},!regions.error.empty()?regions.error:!graph.error.empty()?graph.error:!fileStatus.empty()?fileStatus:"Select or drag Output to Input; scroll while selected.",p.typography(11));
         s.popClip();
         rect={rect.x,rect.y+header,rect.w,std::max(0.f,rect.h-header)};
         viewport=rect;
+        if(canvasMode){canvas.compose(s,p,rect,regions,traced);return;}
         const float top=rect.y+12;
         const float keyboardWidth=w, keyGap=3, keyH=30;
         const bool two=w>=600;
@@ -119,7 +129,7 @@ struct NervousEditor {
             s.button("region.topology."+key,{x+12,y+102,inner,28},std::string("Topology: ")+topologyNames[static_cast<unsigned>(r.topology)],[this,id]{if(auto* q=regions.find(id))q->topology=static_cast<Topology>((static_cast<unsigned>(q->topology)+1)%static_cast<unsigned>(Topology::Count));});
             exoui::Rect in{x+12,y+147,half,29},out{x+18+half,y+147,half,29};
             regionTargets.push_back({id,in,out,{x,y,cardW,regionH}});
-            s.button("region.in."+key,in,"Input",[this,id]{if(regions.armed){connect(*regions.armed,id);regions.armed.reset();}});
+            s.button("region.in."+key,in,"Input",[this,id]{if(regions.armed){connect(*regions.armed,id);regions.armed.reset();}canvas.selected=id;});
             exoui::ButtonOptions arm;arm.selected=regions.armed==id;
             s.button("region.out."+key,out,"Output",[this,id]{regions.armed=id;},arm);
             const float third=std::max(0.f,(inner-8)/3);

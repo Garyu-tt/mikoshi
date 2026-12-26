@@ -42,9 +42,9 @@ int main(){
         }
         RegionGraph g;auto a=g.add().value();check(g.neurons(1,"17")&&g.neurons(a,"21")&&g.internal(1,"41")&&g.connect(1,a)&&g.count(1,a,"53"),"fixture");
         auto estimate=c::estimate(g,io);auto one=c::generate(g,io,42,estimate.bytes);
-        check(g.reorder(a,-1),"reorder");auto two=c::generate(g,io,42,estimate.bytes);
+        check(g.reorder(a,-1),"reorder");g.find(a)->position={-1000,99};g.view={-500,400,33};auto two=c::generate(g,io,42,estimate.bytes);
         auto other=c::generate(g,io,43,estimate.bytes);bool different=false;
-        for(std::uint64_t i=0;i<estimate.edges;++i){check(one.edges[i]==two.edges[i],"stable ID determinism");different|=!(one.edges[i]==other.edges[i]);}
+        for(std::uint64_t i=0;i<estimate.edges;++i){check(one.edges[i]==two.edges[i],"stable ID and layout independence");different|=!(one.edges[i]==other.edges[i]);}
         check(different,"different seed");
         bool denied=false;try{c::generate(g,io,42,estimate.bytes-1);}catch(const std::exception&){denied=true;}check(denied,"budget gate");
         RegionGraph large;check(large.neurons(1,"500000")&&large.internal(1,"100000000"),"large estimate fixture");
