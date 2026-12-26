@@ -2,6 +2,7 @@
 #pragma once
 #include <exoui/shell.hpp>
 #include "nervous.hpp"
+#include "generator.hpp"
 #include <array>
 #include <algorithm>
 #include <cstddef>
@@ -20,7 +21,7 @@ inline constexpr std::array sections{
     Section{"home","Home",exoui::Icon::Home,{"Overview","Simulation status","Compute status",nullptr},"No simulation connected"},
     Section{"world","World",exoui::Icon::Globe,{"Minecraft bridge","Physics","Simulation",nullptr},"World engine not connected"},
     Section{"factory","Factory",exoui::Icon::Box,{"Voxel Factory","Mod Studio","Assets",nullptr},"Generators not implemented"},
-    Section{"life","Life",exoui::Icon::Network,{"Organism","Nervous system","Engram",nullptr},"No organism or neural runtime connected"},
+    Section{"life","Life",exoui::Icon::Network,{"Organism","Nervous system","Engram","Connectome generator"},"No organism or neural runtime connected"},
     Section{"system","System",exoui::Icon::Settings,{"Engines","Plugins","Storage","Compute"},"No engines registered"}
 };
 static_assert(sections.size()==5);
@@ -31,6 +32,8 @@ struct Shell {
     bool contextOpen{};
     exoui::Surface surface;
     NervousEditor nervous;
+    GeneratorPanel generator;
+    bool generatorVisible{};
     bool graphVisible{};
     bool onNervous() const { return active==3&&module==1; }
 
@@ -56,9 +59,15 @@ struct Shell {
                 [this,i]{if(active!=i){active=i;module=0;}});
         const auto& section=sections[active];
         graphVisible=!layout.contextOverlay && onNervous();
+        generator.poll();
+        const bool onGenerator=active==3&&module==3;
+        if(!onGenerator&&generatorVisible)generator.reset();
+        generatorVisible=onGenerator;
         if(!graphVisible)nervous.cancelDrag();
         if(graphVisible) {
             nervous.compose(surface,p,layout.workspace);
+        } else if(onGenerator&&!layout.contextOverlay) {
+            generator.compose(surface,p,layout.workspace,nervous.regions,nervous.graph);
         } else if(!layout.contextOverlay) {
             surface.pushClip(layout.workspace);
             const float x=layout.workspace.x+16, w=std::max(0.f,layout.workspace.w-32);

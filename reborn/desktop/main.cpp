@@ -88,6 +88,7 @@ struct App {
         RECT r{}; GetClientRect(hwnd,&r);
         if(r.right<=0 || r.bottom<=0 || !ready) return;
         shell.compose(float(r.right),float(r.bottom),float(GetDpiForWindow(hwnd)));
+        if(shell.generator.busy())SetTimer(hwnd,1,100,nullptr);else KillTimer(hwnd,1);
         host.synchronizeInput(shell.surface);
         std::string error;
         if(!host.render(shell.surface.render(),&error)) throw std::runtime_error(error);
@@ -106,6 +107,7 @@ LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
     try {
         if(msg==WM_DESTROY){if(a){a->ready=false;a->host.detach();}PostQuitMessage(a?a->failure:0);return 0;}
         if(a && a->ready){
+            if(msg==WM_TIMER&&w==1){InvalidateRect(hwnd,nullptr,FALSE);return 0;}
             if(msg==WM_SIZE){a->resize(hwnd);InvalidateRect(hwnd,nullptr,FALSE);return 0;}
             if(msg==WM_DPICHANGED){
                 auto* r=reinterpret_cast<RECT*>(l);
@@ -157,9 +159,10 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int show){
     int argc{};
     auto argv=CommandLineToArgvW(GetCommandLineW(),&argc);
     if(!argv) return 1;
-    if(argc==3&&(std::wstring_view(argv[1])==L"--capture"||std::wstring_view(argv[1])==L"--capture-nervous")){
+    if(argc==3&&(std::wstring_view(argv[1])==L"--capture"||std::wstring_view(argv[1])==L"--capture-nervous"||std::wstring_view(argv[1])==L"--capture-generator")){
         app.capture=std::filesystem::absolute(argv[2]);
         if(std::wstring_view(argv[1])==L"--capture-nervous"){app.shell.active=3;app.shell.module=1;}
+        if(std::wstring_view(argv[1])==L"--capture-generator"){app.shell.active=3;app.shell.module=3;}
     }
     else if(argc!=1){LocalFree(argv);return 1;}
     LocalFree(argv);

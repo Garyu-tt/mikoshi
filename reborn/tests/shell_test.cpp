@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <vector>
 #include <string>
+#include <chrono>
 void check(bool condition,const char* failure){if(!condition)throw std::runtime_error(failure);}
 std::vector<std::string> roots(const exoui::Surface& s){
     std::vector<std::string> ids;
@@ -115,9 +116,28 @@ int main(){
         shell.compose(640,720);
         check(shell.nervous.targets.size()==85,"narrow key wrapping keeps all endpoints");
         shell.compose(1363,936);
+        check(g.neurons(1,"5")&&g.internal(1,"7"),"small generator fixture");
+        shell.module=3;shell.compose(1363,936);
+        check(!shell.generator.generated&&roots(shell.surface)==expected,"generator must not compile on navigation");
+        click("connectome.estimate");
+        check(shell.generator.estimate&&shell.generator.estimate->edges==7&&!shell.generator.generated,"estimate only via UI");
+        auto finish=[&]{for(int i=0;shell.generator.busy()&&i<200;++i){std::this_thread::sleep_for(std::chrono::milliseconds(5));shell.compose(1363,936);}check(!shell.generator.busy(),"background job timeout");};
+        click("connectome.generate");finish();
+        check(shell.generator.generated&&shell.generator.generated->size.edges==7,"explicit generator UI");
+        click("connectome.clear");
+        check(!shell.generator.generated&&!shell.generator.estimate,"clear generator UI");
+        shell.generator.seedText="invalid";click("connectome.generate");
+        check(!shell.generator.generated&&!shell.generator.status.empty(),"invalid seed rejected");
+        shell.generator.seedText="42";click("connectome.generate");finish();
+        check(shell.generator.generated.has_value(),"retry");
+        shell.module=1;shell.compose(1363,936);
+        check(!shell.generator.generated,"leaving generator releases output");
+        shell.module=3;shell.compose(1363,936);click("connectome.generate");
+        shell.module=1;shell.compose(1363,936);finish();
+        check(!shell.generator.generated,"leaving during generation discards output");
         auto& limits=g;
         while(limits.regions.size()<512)check(limits.add().has_value(),"add region up to limit");
         check(!limits.add(),"region count bound");
-        std::cout<<"PASS: 20 size/DPI layouts, five routes, activation, module switching, responsive context, region blueprint, virtual devices, pointer and cross-scroll drag\n";
+        std::cout<<"PASS: 20 size/DPI layouts, five routes, activation, module switching, responsive context, region blueprint, virtual devices, pointer and cross-scroll drag, explicit generator UI\n";
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }
