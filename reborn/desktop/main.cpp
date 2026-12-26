@@ -2,6 +2,7 @@
 #include "shell.hpp"
 #include <exoui/win32_host.hpp>
 #include <shellapi.h>
+#include <windowsx.h>
 #include <filesystem>
 #include <stdexcept>
 #include <string>
@@ -50,6 +51,21 @@ LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
                 a->resize(hwnd);InvalidateRect(hwnd,nullptr,FALSE);return 0;
             }
             if(msg==WM_PAINT){PAINTSTRUCT ps{};BeginPaint(hwnd,&ps);EndPaint(hwnd,&ps);a->paint(hwnd);return 0;}
+            if(a->shell.graphVisible){
+                auto& graph=a->shell.nervous;
+                const float scale=float(GetDpiForWindow(hwnd))/96.f;
+                if(msg==WM_LBUTTONDOWN&&graph.beginDrag(GET_X_LPARAM(l)/scale,GET_Y_LPARAM(l)/scale)){
+                    SetCapture(hwnd);InvalidateRect(hwnd,nullptr,FALSE);return 0;
+                }
+                if(msg==WM_MOUSEMOVE&&graph.moveDrag(GET_X_LPARAM(l)/scale,GET_Y_LPARAM(l)/scale)){
+                    InvalidateRect(hwnd,nullptr,FALSE);return 0;
+                }
+                if(msg==WM_LBUTTONUP&&graph.endDrag(GET_X_LPARAM(l)/scale,GET_Y_LPARAM(l)/scale)){
+                    if(GetCapture()==hwnd)ReleaseCapture();
+                    InvalidateRect(hwnd,nullptr,FALSE);return 0;
+                }
+                if(msg==WM_CAPTURECHANGED){graph.cancelDrag();InvalidateRect(hwnd,nullptr,FALSE);}
+            }
             LRESULT result{};
             if(a->host.handleMessage(msg,w,l,a->shell.surface,result)){
                 InvalidateRect(hwnd,nullptr,FALSE);return result;
@@ -74,7 +90,10 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int show){
     int argc{};
     auto argv=CommandLineToArgvW(GetCommandLineW(),&argc);
     if(!argv) return 1;
-    if(argc==3&&std::wstring_view(argv[1])==L"--capture")app.capture=std::filesystem::absolute(argv[2]);
+    if(argc==3&&(std::wstring_view(argv[1])==L"--capture"||std::wstring_view(argv[1])==L"--capture-nervous")){
+        app.capture=std::filesystem::absolute(argv[2]);
+        if(std::wstring_view(argv[1])==L"--capture-nervous"){app.shell.active=3;app.shell.module=1;}
+    }
     else if(argc!=1){LocalFree(argv);return 1;}
     LocalFree(argv);
     WNDCLASSW wc{};wc.lpfnWndProc=proc;wc.hInstance=instance;
