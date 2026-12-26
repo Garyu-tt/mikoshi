@@ -175,6 +175,16 @@ int main(){
         shell.active=0;shell.module=0;shell.compose(1363,936);
         for(const auto& n:shell.surface.accessibility())check(n.id.find("simulation.")!=0,"Home remains read-only");
 
+        // Native bridge module is opt-in; UI detach must pause the clock.
+        shell.active=1;shell.module=0;shell.compose(1363,936);
+        check(!shell.mailbox.active()&&shell.scheduler.bridgeState()==reborn::world::Bridge::State::Detached,"no default mailbox");
+        auto parent=std::filesystem::temp_directory_path()/("mk-shell-mailbox-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        check(std::filesystem::create_directory(parent),"mailbox UI fixture");
+        struct MailboxCleanup{std::filesystem::path path;~MailboxCleanup(){std::error_code ec;std::filesystem::remove_all(path,ec);}} mailboxCleanup{parent};
+        check(shell.mailbox.start(shell.scheduler,parent,123),"explicit mailbox UI fixture");
+        shell.compose(1363,936);click("world.bridge.detach");
+        check(!shell.mailbox.active()&&!shell.scheduler.wantsPulse(),"UI detach no fallback");
+
         auto& limits=g;
         while(limits.regions.size()<512)check(limits.add().has_value(),"add region up to limit");
         check(!limits.add(),"region count bound");

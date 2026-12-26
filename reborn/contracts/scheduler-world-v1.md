@@ -38,10 +38,7 @@ future work.
 
 An independently authorized local adapter for an existing Minecraft 1.20.1
 client may use this transport-neutral byte interface. The R001 code provides
-the codec and session/request state machine, **not** a socket, named pipe,
-game mod, automatic discovery, remote service or client installation.
-No live connection exists until an explicit adapter and transport have been
-implemented and authorized. The numeric session ID correlates records; it
+the codec and session/request state machine. The opt-in [local mailbox transport](world-mailbox-v1.md) uses this ABI; it is not a socket, named pipe, game mod, automatic discovery, remote service or client installation. No game connection exists without an explicitly authorized game-specific adapter. The numeric session ID correlates records; it
 is not authentication. All entry points are called on the scheduler owner
 thread; a transport must marshal complete frames to that thread.
 
@@ -92,5 +89,4 @@ zero IDs/ticks and invalid payloads are rejected without advancing the clock.
    history or creating further requests; transport timeout policy belongs to
    the eventual adapter.
 
-The portable loopback test exchanges exact byte frames with a synthetic
-client. It is not a test against Minecraft or a native Win32 transport.
+The portable loopback test exchanges exact byte frames with a synthetic client. The mailbox contract additionally documents separate-process fixtures. Neither is a test against Minecraft or the native Win32 transport.

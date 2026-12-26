@@ -120,7 +120,7 @@ struct App {
         shell.compose(float(r.right),float(r.bottom),float(GetDpiForWindow(hwnd)));
         if(shell.generator.busy())SetTimer(hwnd,1,100,nullptr);else KillTimer(hwnd,1);
         // Scheduler pulses are independent of paint count or navigation.
-        const bool wantsClock=shell.scheduler.wantsPulse();
+        const bool wantsClock=shell.scheduler.wantsPulse()||shell.mailbox.active();
         if(wantsClock&&!clockTimer){
             if(SetTimer(hwnd,2,reborn::simulation::pulseMilliseconds,nullptr))clockTimer=true;
             else throw std::runtime_error("Cannot create scheduler timer");
@@ -145,8 +145,8 @@ LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
         if(a && a->ready){
             if(msg==WM_TIMER&&w==1){InvalidateRect(hwnd,nullptr,FALSE);return 0;}
             if(msg==WM_TIMER&&w==2){
-                if(a->clockTimer)a->shell.scheduler.pump();
-                if(!a->shell.scheduler.wantsPulse()){KillTimer(hwnd,2);a->clockTimer=false;}
+                if(a->clockTimer){a->shell.mailbox.service(a->shell.scheduler);a->shell.scheduler.pump();}
+                if(!a->shell.scheduler.wantsPulse()&&!a->shell.mailbox.active()){KillTimer(hwnd,2);a->clockTimer=false;}
                 InvalidateRect(hwnd,nullptr,FALSE);return 0;
             }
             if(msg==WM_SIZE){a->resize(hwnd);InvalidateRect(hwnd,nullptr,FALSE);return 0;}
@@ -210,6 +210,23 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int show){
         app.capture=std::filesystem::absolute(argv[2]);
         if(std::wstring_view(argv[1])==L"--capture-nervous"){app.shell.active=3;app.shell.module=1;}
         if(std::wstring_view(argv[1])==L"--capture-generator"){app.shell.active=3;app.shell.module=3;}
+    }
+    else if(argc==4&&std::wstring_view(argv[1])==L"--world-mailbox"){
+        // User explicitly supplies a fresh session and trusted existing local
+        // directory. Never start a transport or game by default.
+        const std::filesystem::path parent(argv[2]);
+        std::string digits;
+        for(wchar_t c:std::wstring_view(argv[3])){
+            if(c<L'0'||c>L'9'){LocalFree(argv);return 1;}
+            digits.push_back(static_cast<char>(c));
+        }
+        auto session=reborn::RegionGraph::number(digits);
+        if(!session||!*session||!parent.is_absolute()||
+           GetDriveTypeW(parent.root_path().c_str())!=DRIVE_FIXED||
+           !app.shell.mailbox.start(app.shell.scheduler,parent,*session)){
+            LocalFree(argv);return 1;
+        }
+        app.shell.active=1;app.shell.module=0;
     }
     else if(argc!=1){LocalFree(argv);return 1;}
     LocalFree(argv);

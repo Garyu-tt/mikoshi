@@ -4,6 +4,7 @@
 #include "nervous.hpp"
 #include "generator.hpp"
 #include "scheduler.hpp"
+#include "world_mailbox.hpp"
 #include <array>
 #include <algorithm>
 #include <cstddef>
@@ -36,6 +37,7 @@ struct Shell {
     archive::RuntimeSlot runtime;
     GeneratorPanel generator;
     simulation::Scheduler scheduler;
+    world::mailbox::Host mailbox;
     bool generatorVisible{};
     bool graphVisible{};
     bool onNervous() const { return active==3&&module==1; }
@@ -50,8 +52,23 @@ struct Shell {
         switch(scheduler.bridgeState()){
         case world::Bridge::State::AwaitHello:return "Awaiting authorized client hello";
         case world::Bridge::State::Ready:return "Authorized read-only session";
-        default:return "Disconnected | local adapter not installed";
+        default:return "Disconnected | no local session";
         }
+    }
+    void composeBridge(const exoui::Theme& p,exoui::Rect rect){
+        surface.beginScroll("world.bridge.panel",rect,260.f);
+        const float x=rect.x+16,y=rect.y+12,w=std::max(0.f,rect.w-44.f);
+        surface.text({x,y,w,30},"Minecraft bridge",p.typography(22,600));
+        surface.text({x,y+36,w,24},bridgeStatus(),p.typography(14));
+        surface.text({x,y+66,w,24},"Protocol v1 | Minecraft 1.20.1 | Read-only observations",p.typography(12));
+        surface.text({x,y+96,w,24},mailbox.status(),p.typography(12));
+        if(mailbox.active()){
+            const auto path=mailbox.directory().u8string();
+            surface.text({x,y+126,w,24},std::string(path.begin(),path.end()),p.typography(11));
+            surface.button("world.bridge.detach",{x,y+160,std::min(w,220.f),32},"Detach local session",[this]{mailbox.disconnect(scheduler);});
+        }else surface.text({x,y+126,w,24},"Opt in at launch: --world-mailbox <private directory> <session>",p.typography(11));
+        surface.text({x,y+204,w,24},"No game launched or motor input sent by Mikoshi.",p.typography(11));
+        surface.endScroll();
     }
     void composeSimulation(const exoui::Theme& p,exoui::Rect rect){
         surface.beginScroll("simulation.panel",rect,326.f);
@@ -71,7 +88,7 @@ struct Shell {
         button("simulation.replay",x+half+8,y+166,scheduler.replaying()?"Exit replay":"Replay",
             scheduler.replaying()||scheduler.canReplay(),[this]{if(scheduler.replaying())scheduler.endReplay();else scheduler.beginReplay();});
         button("simulation.reset",x,y+206,"Reset trace",!scheduler.wantsPulse()&&!scheduler.replaying()&&scheduler.liveTicks()!=0,
-            [this]{scheduler.reset();});
+            [this]{if(scheduler.reset())mailbox.disconnect(scheduler);});
         surface.text({x,y+246,w,24},std::string(scheduler.status()),p.typography(12));
         surface.text({x,y+270,w,24},"World: "+bridgeStatus(),p.typography(12));
         surface.text({x,y+294,w,24},"Replay verifies recorded inputs; no neural or physics execution.",p.typography(11));
@@ -109,6 +126,8 @@ struct Shell {
             nervous.compose(surface,p,layout.workspace);
         } else if(onGenerator&&!layout.contextOverlay) {
             generator.compose(surface,p,layout.workspace,nervous.regions,nervous.graph,runtime);
+        } else if(active==1&&module==0&&!layout.contextOverlay) {
+            composeBridge(p,layout.workspace);
         } else if(active==1&&module==2&&!layout.contextOverlay) {
             composeSimulation(p,layout.workspace);
         } else if(!layout.contextOverlay) {
@@ -120,11 +139,6 @@ struct Shell {
             if(active==0){
                 surface.text({x,layout.workspace.y+134,w,28},clockMode()+" | live ticks: "+std::to_string(scheduler.liveTicks()),p.typography());
                 if(runtime.active)surface.text({x,layout.workspace.y+166,w,28},"Structural graph retained: "+std::to_string(runtime.active->graph.size.edges)+" edges (not running)",p.typography());
-            }
-            if(active==1&&module==0){
-                surface.text({x,layout.workspace.y+134,w,28},bridgeStatus(),p.typography());
-                surface.text({x,layout.workspace.y+166,w,28},"Protocol v1 | Minecraft 1.20.1 | Read-only observations",p.typography());
-                surface.text({x,layout.workspace.y+198,w,28},"No game launched or attached by Mikoshi.",p.typography());
             }
             surface.popClip();
         }
