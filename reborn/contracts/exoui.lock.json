@@ -1,0 +1,10 @@
+{
+  "repository": "https://github.com/Garyu-tt/ExoUI",
+  "commit": "4f3e8574b35e54a92d57394614549f7d5d61830c",
+  "targets": [
+    "ExoUI::Widgets",
+    "ExoUI::Win32"
+  ],
+  "status": "candidate_pending_consumer_build",
+  "source_policy": "authorized external checkout; no vendoring; verify clean source and license notices"
+}
